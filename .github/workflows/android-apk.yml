@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Chutxani Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHUTXANI_WEB_URL: ${{ vars.CHUTXANI_WEB_URL }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build installable debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Explain app connection setup
+        if: env.CHUTXANI_WEB_URL == ''
+        run: |
+          {
+            echo "### APK built, waiting for a server URL"
+            echo "The APK includes a branded setup screen because the anime APIs run on the Next.js server."
+            echo 'Set the repository Actions variable `CHUTXANI_WEB_URL` to your deployed HTTPS app URL, then rerun this workflow for a connected APK.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Chutxani APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chutxani-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
